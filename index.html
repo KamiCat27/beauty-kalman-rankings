@@ -96,6 +96,7 @@ input[type=file]{font-size:16px;margin-top:8px;max-width:100%}
 .about h2:first-child{margin-top:0}
 .about p,.about li{max-width:68ch}
 .about ul{padding-left:20px}
+.about h3{font-size:22px;margin:26px 0 6px}
 .about li{margin:6px 0}
 .lede{font-size:19px}
 .flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:18px 0}
@@ -200,7 +201,7 @@ input[type=file]{font-size:16px;margin-top:8px;max-width:100%}
 </div></div>
 
 <div id="vAbout" class="about band" hidden><div class="wrap">
-<p class="lede">This app ranks makeup products within each category by how good they probably are, not just by their listed star rating. It weighs how much evidence is behind each rating, so a product with a handful of glowing reviews doesn't automatically beat one that thousands of people love.</p>
+<p class="lede">This app ranks makeup products within each category by how good they probably are, not just by their listed star rating. It weighs how much evidence is behind each rating, so a product with a handful of glowing reviews doesn't automatically beat one that thousands of people love. Fill in My profile and it also ranks for your skin and learns your taste from your votes.</p>
 
 <h2>The problem with star ratings</h2>
 <p>A listed rating hides two things: how many people stand behind it, and who they were. A 5.0 from 19 reviews and a 4.8 from 2,000 reviews are not equally trustworthy. And many beauty reviews are syndicated from sampling programs where reviewers got the product free, which tends to push ratings up.</p>
@@ -212,19 +213,42 @@ input[type=file]{font-size:16px;margin-top:8px;max-width:100%}
 <div><b>2. Star rating</b><span>Trusted more with more reviews. Free-sample reviews count for less.</span></div>
 <div><b>3. Recommend rate</b><span>Turned into stars using the whole catalog, then added as weaker evidence.</span></div>
 <div><b>4. Your vote</b><span>Love it counts as 5 stars, Not for me as 1 star, worth many reviews.</span></div>
-<div><b>5. Rank</b><span>By the final estimate, or by Safe pick.</span></div>
+<div><b>5. Your profile</b><span>Hides poor fits, adds skin fit and your learned taste.</span></div>
+<div><b>6. Rank</b><span>By your personal score, or by Safe pick.</span></div>
 </div>
 <div class="panel ex"><h3>Worked example: <span id="exName"></span></h3><div class="br" id="exSub"></div><div class="steps" id="exSteps"></div>
-<p class="note">Live from the current data and your settings. The circle is what each piece of evidence says, the bar is the estimate after it with its 95% range. Pick a different product on the Rankings page to see it here.</p></div>
+<p class="note">Live from the current data, your profile, votes and settings. The circle is what each piece of evidence says, the bar is the estimate after it with its 95% range. Pick a different product on the Rankings page to see it here.</p></div>
 
 <h2>Best estimate or Safe pick</h2>
 <p><b>Best estimate</b> sorts by the filter's final guess. <b>Safe pick</b> sorts by a cautious score: the guess minus 1.64 times its uncertainty. In plain terms, it's the quality you can be about 95% sure the product reaches. Products only rank high there when they're both good and well proven.</p>
 <div class="vs" id="vs"></div>
 
-<h2>My profile and your taste</h2>
-<p>Your profile does two jobs. First, it is a hard limit: if reviewers tagged a product as a poor fit for your skin type, tone or undertone (for example "breaks me out", "too dark" or "too yellow" outweigh the praise), it is hidden, unless you turn that off. Undertone and tone only count for complexion products like foundation and concealer.</p>
-<p>Second, it sets the starting point of a second Kalman filter that tracks your taste. Its hidden state is how many stars each trait is worth to you: matte finish, dewy glow, full or light coverage, long wear, hydration, strong scent and price. Choosing oily skin, for example, starts matte a little positive and dewy a little negative. Each time you vote, the filter compares your vote with the crowd's estimate and moves the traits that explain the difference. Between votes the uncertainty grows a little, so your recent votes count more than old ones and your taste can change over time. You can watch it learn on the My profile page.</p>
-<p>A product's personal score is the crowd quality estimate, plus how well reviewers say it fits your skin, plus what its traits are worth to you.</p>
+<h2>My profile: two filters working together</h2>
+<p>The app runs two Kalman filters. The first, above, estimates each product's quality from the crowd. The second learns <b>you</b>. Your profile ties them together in three ways.</p>
+<div class="flow">
+<div><b>Hard constraint</b><span>Products reviewers flag as a poor fit for your skin are removed before ranking.</span></div>
+<div><b>Skin fit</b><span>Products reviewers praise for skin like yours get a small boost.</span></div>
+<div><b>Taste prior</b><span>Your answers set where your taste filter starts.</span></div>
+<div><b>Taste tracking</b><span>Each vote updates your taste, and recent votes count most.</span></div>
+</div>
+
+<h3>1. The hard constraint</h3>
+<p>Every product's review tags (pros, cons and best uses) are scanned for fit signals. "Good for oily skin" or "no breakouts" count for you, while "breaks me out", "too dark", "too yellow" or "drying" count against you. Each gives a fit score from −1 to +1 for each skin type, tone and undertone. If any score that matches your profile is −0.35 or lower, meaning complaints clearly outweigh praise, the product is hidden. The rankings page tells you how many products were hidden. Tone and undertone only apply to complexion products such as foundation, concealer, powder and bronzer. You can switch the constraint off on My profile.</p>
+
+<h3>2. Skin fit</h3>
+<p>Products that pass get a small shift, up to a quarter of a star, based on their average fit score for your profile. That's where the green "suits oily skin" style labels come from.</p>
+
+<h3>3. Your taste filter</h3>
+<p>Its hidden state is a list of eight numbers: how many stars each trait is worth to you. The traits are matte finish, dewy glow, full coverage, light coverage, long wear, hydrating, scent complaints and higher price. Each product gets a trait strength from 0 to 1 from its description and review tags.</p>
+<ul>
+<li><b>Start (the prior):</b> your profile sets the starting values. For example, oily skin or a matte preference starts matte slightly positive and dewy slightly negative. Caring about price makes higher prices count against a product. Traits you didn't mention start at zero with little room to move.</li>
+<li><b>Predict:</b> before each vote, the uncertainty of every trait grows a little, because taste changes. That's what makes recent votes count more than old ones.</li>
+<li><b>Update:</b> when you vote, the filter compares your vote (5 stars for Love it, 1 for Not for me) with what the crowd and your skin fit predicted. It then moves the traits that best explain the difference. If you keep loving matte products the crowd rates as average, matte rises.</li>
+</ul>
+<p class="note">In state-space terms: taste w<sub>t</sub> = w<sub>t−1</sub> + process noise; your vote y<sub>t</sub> − crowd estimate − skin fit = traits(product) · w<sub>t</sub> + measurement noise. The profile is the prior on w<sub>0</sub> plus the hard constraint on which products are allowed.</p>
+
+<h3>Your personal score</h3>
+<p>Personal score = crowd quality + skin fit + traits · your taste. Its uncertainty combines all three, so Safe pick also favors products whose fit for you is well understood. You can see the taste state, and where your profile started it, on My profile.</p>
 
 <h2>Your votes</h2>
 <p>Tap Love it or Not for me on any product. The filter treats your vote as strong evidence, worth as many reviews as the slider says (50 by default), so the products you like rise and the ones you don't sink. Votes stay in this browser only. Clear them anytime with Clear my votes.</p>
@@ -449,7 +473,7 @@ function about(){
   if(!data.length)return;
   const pool=data.filter(d=>d.c===S.cat);
   let d=S.sel&&data.find(x=>key(x)===S.sel)||pool[0];
-  const f=kf(d);
+  PS=taste();const f=personal(d);
   $('exName').textContent=d.n;$('exSub').textContent=`${d.b} · ${d.c} · listed ${d.a.toFixed(2)} stars from ${d.k.toLocaleString()} reviews`;
   $('exSteps').innerHTML=f.steps.map(s=>`<div class="st"><b>${esc(s.t)}<span>${s.x.toFixed(2)} ± ${(1.96*Math.sqrt(s.P)).toFixed(2)}</span></b>${scale(s.x,Math.sqrt(s.P),s.z)}<p>${esc(s.why)}${s.K!=null?` · gain ${s.K.toFixed(2)}`:''}</p></div>`).join('');
   const all=pool.map(kf);
