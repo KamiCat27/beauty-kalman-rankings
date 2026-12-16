@@ -24,9 +24,10 @@ for r in good:
   rec=dict(n=name,b=fix(brand(r)),c=cat,p=num(g(r,'price')),a=num(g(r,'average_rating')),k=int(n),
     s=int(num(g(r,'syndicated_review_count')) or 0),r=num(g(r,'recommended_ratio')),u=m.group(1) if m else '')
   key=(cat,name,rec['b'])
-  if key not in out or out[key]['k']<rec['k']: out[key]=rec
+  rec["_t"]=dict(pros=g(r,"pros"),cons=g(r,"cons"),best=g(r,"best_uses"),desc=g(r,"description"))
+  if key not in out or out[key]["k"]<rec["k"]: out[key]=rec
 data=sorted(out.values(),key=lambda d:(d['c'],-d['k']))
-json.dump(data,open('/home/user/app/data.json','w'),separators=(',',':'),ensure_ascii=False)
+json.dump(data,open('/tmp/up/prep_text.json','w'),separators=(',',':'),ensure_ascii=False)
 from collections import Counter;print(len(data),Counter(d['c'] for d in data))
 # calibration
 xs=[d['r'] for d in data];ys=[d['a'] for d in data];ws=[min(d['k'],500) for d in data]
