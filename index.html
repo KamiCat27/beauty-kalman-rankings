@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beauty Kalman rankings</title>
+<meta name="claude:search" content="An app with a rankings page and an About page that ranks makeup products within each category, such as foundation, blush and primer, using a Kalman filter that fuses star ratings, review counts, recommend rates and your own votes. Pick a category, filter by price or search, see products ordered by estimated quality with uncertainty bars, and open a product to see each filter step. Similar to a review aggregator or product leaderboard.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbeeea,#1e0a17);--band:light-dark(#5a1240,#3a0b2a);--bandink:#fde7ec;--ink:light-dark(#2a0b1f,#f6e3ea);--soft:light-dark(#7b5a6c,#c9a9b9);--card:light-dark(#fff,#2b1222);--line:light-dark(#ecd2d6,#4a2539);--acc:#ff4f6d;--acc2:light-dark(#c2185b,#ff8aa3);--fill:light-dark(#f6d2da,#4b1d36)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Playfair Display",Georgia,serif;line-height:1.05;margin:0}
+a{color:var(--acc2)}
+.band{padding-block:clamp(22px,3.5vw,48px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--band);color:var(--bandink)}
+header h1{font-size:clamp(32px,5vw,50px)}
+header p{margin:10px 0 0;max-width:64ch;color:#f3c9d6}
+.cats{display:flex;gap:8px;overflow-x:auto;margin-top:22px;padding-bottom:6px}
+.cats button{flex:none;border:1.5px solid #f3c9d6;background:transparent;color:var(--bandink);border-radius:99px;padding:10px 16px;font:600 15px Inter,sans-serif;min-height:44px;cursor:pointer}
+.cats button small{font-weight:500;opacity:.75;margin-left:4px}
+.cats button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible,li.p:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+main .wrap{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:860px){main .wrap{grid-template-columns:minmax(0,1fr)}}
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.bar h2{font-size:clamp(26px,3.4vw,36px)}
+.seg{display:inline-flex;border:1.5px solid var(--line);border-radius:99px;overflow:hidden;background:var(--card)}
+.seg button{border:0;background:transparent;color:var(--ink);padding:10px 14px;font:600 14px Inter,sans-serif;min-height:44px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--band);color:var(--bandink)}
+.filters{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:12px;margin:10px 0 14px}
+@media(max-width:520px){.filters{grid-template-columns:minmax(0,1fr)}}
+.filters input[type=search]{width:100%;min-height:44px;font:16px Inter;padding:0 14px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+.filters label{margin:0;font-size:14px}
+ol{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+li.p{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:6px 14px;align-items:center;cursor:pointer}
+li.p[aria-current=true]{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc) inset}
+.rk{font:800 28px "Playfair Display",serif;color:var(--acc2);text-align:center}
+.nm{font-weight:700;line-height:1.3}.br{color:var(--soft);font-size:14px}
+.sc{text-align:right;font:700 22px Inter,sans-serif}.sc small{display:block;font:500 13px Inter;color:var(--soft)}
+.scale{grid-column:2/4;position:relative;height:22px}
+.scale .tr{position:absolute;inset:9px 0;background:var(--fill);border-radius:4px}
+.scale .ci{position:absolute;top:5px;height:12px;background:color-mix(in srgb,var(--acc) 35%,transparent);border-radius:6px}
+.scale .mu{position:absolute;top:1px;width:4px;height:20px;background:var(--acc);border-radius:2px;transform:translateX(-2px)}
+.scale .raw{position:absolute;top:6px;width:10px;height:10px;border:2px solid var(--soft);border-radius:50%;transform:translateX(-5px)}
+.meta{grid-column:2/4;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:14px;color:var(--soft)}
+.vote{margin-left:auto;display:flex;gap:6px}
+.vote button{min-width:44px;min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:600 14px Inter;cursor:pointer;padding:0 10px}
+.vote button[aria-pressed=true].up{background:#1f8a5b;border-color:#1f8a5b;color:#fff}
+.vote button[aria-pressed=true].dn{background:var(--acc);border-color:var(--acc);color:#fff}
+.flag{font-size:13px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--fill);color:var(--ink)}
+.more{margin-top:14px}
+aside{display:grid;gap:18px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.panel h3{font-size:22px;margin-bottom:6px}
+.steps{display:grid;gap:12px;margin-top:14px}
+.st b{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.st b span{color:var(--soft);font-weight:500}
+.st .scale{height:22px}
+.st p{margin:2px 0 0;font-size:13px;color:var(--soft)}
+label{display:block;font-weight:600;font-size:15px;margin-top:14px}
+label span{float:right;color:var(--acc2)}
+input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+.hint{font-size:14px;color:var(--soft);margin:2px 0 0}
+details{margin-top:6px}summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.btn{min-height:44px;border-radius:10px;border:0;background:var(--band);color:var(--bandink);font:600 15px Inter;padding:0 16px;cursor:pointer;margin:8px 8px 0 0}
+.btn.alt{background:var(--fill);color:var(--ink)}
+input[type=file]{font-size:16px;margin-top:8px;max-width:100%}
+#msg{font-size:14px;margin-top:8px}
+.how{background:var(--band);color:var(--bandink)}
+.how .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:22px}
+.how h2{grid-column:1/-1;font-size:clamp(26px,3.4vw,36px)}
+.how b{display:block;font:700 18px Inter;color:#fff;margin-bottom:4px}
+.how p{margin:0;color:#f3c9d6}
+.how code{color:#fff}
+.note{font-size:13px;color:var(--soft);margin-top:10px}
+@media(max-width:600px){li.p{grid-template-columns:36px minmax(0,1fr) auto;padding:12px}.rk{font-size:22px}}
+[hidden]{display:none!important}
+.nav{display:flex;gap:6px;margin-bottom:18px}
+.nav a{color:var(--bandink);text-decoration:none;font-weight:600;padding:10px 14px;border-radius:99px;min-height:44px;display:inline-flex;align-items:center}
+.nav a[aria-current=page]{background:rgba(255,255,255,.16)}
+.about .wrap{max-width:860px}
+.about h2{font-size:clamp(26px,3.4vw,36px);margin:40px 0 10px}
+.about h2:first-child{margin-top:0}
+.about p,.about li{max-width:68ch}
+.about ul{padding-left:20px}
+.about li{margin:6px 0}
+.lede{font-size:19px}
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:18px 0}
+.flow div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.flow b{display:block;color:var(--acc2)}
+.flow span{font-size:14px;color:var(--soft)}
+.vs{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:14px 0}
+.vs .panel h3{font-size:18px;font-family:Inter,sans-serif}
+.ex{margin-top:14px}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<nav class="nav" aria-label="Pages"><a href="#" id="navR">Rankings</a><a href="#about" id="navA">About</a></nav>
+<h1 id="h1">Makeup rankings, filtered</h1>
+<p>A Kalman filter estimates each product's true quality from its star rating, how many reviews back it up, how many came from free-sample programs, its recommend rate, and your own votes.</p>
+<div class="cats" id="cats" role="toolbar" aria-label="Categories"><span>Loading products…</span></div>
+</div></header>
+
+<div id="vRank">
+<main class="band"><div class="wrap">
+<section>
+<div class="bar"><h2 id="ct">Category</h2>
+<div class="seg" role="group" aria-label="Ranking mode"><button id="mBest" aria-pressed="true">Best estimate</button><button id="mSafe" aria-pressed="false">Safe pick</button></div></div>
+<p class="hint" id="modeHint"></p>
+<div class="filters">
+<input type="search" id="q" placeholder="Search product or brand" aria-label="Search product or brand">
+<label for="price">Max price <span id="pv"></span><input type="range" id="price" min="5" max="100" step="1" value="100"></label>
+</div>
+<ol id="list"></ol>
+<button class="btn alt more" id="more" hidden>Show more</button>
+<p class="note" id="srcNote"></p>
+</section>
+
+<aside>
+<div class="panel"><h3 id="dt">Product</h3><div class="br" id="dsub"></div>
+<div class="steps" id="steps"></div></div>
+
+<div class="panel"><h3>Tune the filter</h3>
+<label for="lam">Trust in free-sample reviews <span id="lamv"></span></label><input type="range" id="lam" min="0" max="1" step="0.05" value="0.4">
+<p class="hint">Syndicated reviews often come from people who got the product free. At 0.4, five of them count as two regular reviews.</p>
+<label for="sig">Noise of one review <span id="sigv"></span></label><input type="range" id="sig" min="0.4" max="3" step="0.1" value="1.4">
+<p class="hint">How much one person's stars scatter around the true quality.</p>
+<label for="bias">Rating inflation doubt <span id="biasv"></span></label><input type="range" id="bias" min="0" max="0.4" step="0.01" value="0.12">
+<p class="hint">Stars that no number of reviews can remove, such as a page-wide bias. Keeps huge review counts from looking perfectly certain.</p>
+<label for="w">Your vote counts as <span id="wv"></span></label><input type="range" id="w" min="1" max="500" step="1" value="50">
+<button class="btn alt" id="reset">Reset to defaults</button><button class="btn alt" id="clearV">Clear my votes</button>
+</div>
+
+<div class="panel"><h3>Update the data</h3>
+<p class="hint">Export your sheet as CSV with the same column names (product_name, brand, category, price, average_rating, review_count, syndicated_review_count, recommended_ratio, product_link) and load it here.</p>
+<input type="file" id="file" accept=".csv,text/csv,text/plain">
+<button class="btn alt" id="orig">Back to built-in data</button>
+<div id="msg" role="status"></div>
+</div>
+</aside>
+</div></main>
+
+</div>
+
+<div id="vAbout" class="about band" hidden><div class="wrap">
+<p class="lede">This app ranks makeup products within each category by how good they probably are, not just by their listed star rating. It weighs how much evidence is behind each rating, so a product with a handful of glowing reviews doesn't automatically beat one that thousands of people love.</p>
+
+<h2>The problem with star ratings</h2>
+<p>A listed rating hides two things: how many people stand behind it, and who they were. A 5.0 from 19 reviews and a 4.8 from 2,000 reviews are not equally trustworthy. And many beauty reviews are syndicated from sampling programs where reviewers got the product free, which tends to push ratings up.</p>
+
+<h2>How the ranking works</h2>
+<p>Each product has a true quality that nobody can see directly. The app uses a Kalman filter to estimate it. A Kalman filter keeps two numbers for every product: its best guess, and how unsure it is. Each new piece of evidence moves the guess toward what that evidence says, and shrinks the uncertainty. Strong evidence moves it a lot, weak evidence moves it a little. How far it moves is called the gain, from 0 (ignore) to 1 (fully believe).</p>
+<div class="flow">
+<div><b>1. Start</b><span>The category average, with the uncertainty of how much products in that category differ.</span></div>
+<div><b>2. Star rating</b><span>Trusted more with more reviews. Free-sample reviews count for less.</span></div>
+<div><b>3. Recommend rate</b><span>Turned into stars using the whole catalog, then added as weaker evidence.</span></div>
+<div><b>4. Your vote</b><span>Love it counts as 5 stars, Not for me as 1 star, worth many reviews.</span></div>
+<div><b>5. Rank</b><span>By the final estimate, or by Safe pick.</span></div>
+</div>
+<div class="panel ex"><h3>Worked example: <span id="exName"></span></h3><div class="br" id="exSub"></div><div class="steps" id="exSteps"></div>
+<p class="note">Live from the current data and your settings. The circle is what each piece of evidence says, the bar is the estimate after it with its 95% range. Pick a different product on the Rankings page to see it here.</p></div>
+
+<h2>Best estimate or Safe pick</h2>
+<p><b>Best estimate</b> sorts by the filter's final guess. <b>Safe pick</b> sorts by a cautious score: the guess minus 1.64 times its uncertainty. In plain terms, it's the quality you can be about 95% sure the product reaches. Products only rank high there when they're both good and well proven.</p>
+<div class="vs" id="vs"></div>
+
+<h2>Your votes</h2>
+<p>Tap Love it or Not for me on any product. The filter treats your vote as strong evidence, worth as many reviews as the slider says (50 by default), so the products you like rise and the ones you don't sink. Votes stay in this browser only. Clear them anytime with Clear my votes.</p>
+
+<h2>The settings</h2>
+<ul>
+<li><b>Trust in free-sample reviews:</b> how much a syndicated review counts compared with a regular one. 0 ignores them, 1 counts them fully.</li>
+<li><b>Noise of one review:</b> how much individual opinions scatter. Higher means you need more reviews before a rating is believed.</li>
+<li><b>Rating inflation doubt:</b> uncertainty that no number of reviews removes. It stops a product with 20,000 reviews from looking perfectly certain.</li>
+<li><b>Your vote counts as:</b> the weight of your own opinion.</li>
+</ul>
+
+<h2>About the data</h2>
+<p id="dataLine">The products come from a spreadsheet of makeup listings with prices, average ratings, review counts, syndicated review counts and recommend rates.</p>
+<ul>
+<li>The sheet has no review dates, so the app can't tell whether a product got better or worse over time. With dated reviews, the filter could also let old reviews fade.</li>
+<li>Different shades of the same product shared one set of reviews, so they appear once.</li>
+<li>Brands were read from product descriptions, because the brand column was mostly blank. A few products with no category were placed by their names.</li>
+<li>The per-star review counts were unreliable, so they aren't used.</li>
+</ul>
+<p>You can load an updated sheet, exported as CSV, from the Update the data panel on the Rankings page. This is an independent tool, not affiliated with any retailer.</p>
+</div></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k,d){try{const v=localStorage.getItem('bkr2.'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('bkr2.'+k,JSON.stringify(v))}catch(e){}}};
+const DEF={lam:0.4,sig:1.4,bias:0.12,w:50};
+const S={...DEF,mode:'best',cat:null,sel:null,q:'',price:null,show:40};
+let votes=store.get('votes',{}),data=[],builtin=[],fromFile=false,cal={a:3.5,b:1,res:0.08},catStats={};
+
+// ---------- model ----------
+function prepare(){
+  // calibrate recommend ratio -> stars, weighted least squares across catalog
+  let sw=0,sx=0,sy=0;for(const d of data){const w=Math.min(d.k,500);sw+=w;sx+=w*d.r;sy+=w*d.a}
+  const mx=sx/sw,my=sy/sw;let sxy=0,sxx=0;for(const d of data){const w=Math.min(d.k,500);sxy+=w*(d.r-mx)*(d.a-my);sxx+=w*(d.r-mx)**2}
+  const b=sxx?sxy/sxx:0,a=my-b*mx;let rs=0;for(const d of data){const w=Math.min(d.k,500);rs+=w*(d.a-a-b*d.r)**2}
+  cal={a,b,res:Math.max(0.02,rs/sw)};
+  catStats={};
+  for(const c of new Set(data.map(d=>d.c))){
+    const ps=data.filter(d=>d.c===c);let w=0,m=0;for(const d of ps){w+=d.k;m+=d.k*d.a}m/=w;
+    const mean=ps.reduce((s,d)=>s+d.a,0)/ps.length,v=ps.reduce((s,d)=>s+(d.a-mean)**2,0)/ps.length;
+    catStats[c]={mean:m,var:Math.max(0.05,v),n:ps.length};
+  }
+}
+const key=d=>d.c+'|'+d.n+'|'+d.b;
+function kf(d){
+  const pr=catStats[d.c];let x=pr.mean,P=pr.var;const steps=[{t:'Category prior',x,P,why:`Average of ${pr.n} ${d.c.toLowerCase()} products`}];
+  const upd=(z,R,t,why)=>{const K=P/(P+R);x+=K*(z-x);P*=(1-K);steps.push({t,x,P,z,K,why})};
+  const native=Math.max(0,d.k-d.s),neff=native+S.lam*d.s;
+  if(neff>0)upd(d.a,S.sig/neff+S.bias**2,'Star rating',`${d.a.toFixed(2)} stars from ${d.k.toLocaleString()} reviews, counted as ${Math.round(neff).toLocaleString()}`);
+  if(d.r!=null&&d.k>0)upd(cal.a+cal.b*d.r,cal.res+S.sig/Math.max(1,neff),'Recommend rate',`${Math.round(d.r*100)}% would recommend, worth ${(cal.a+cal.b*d.r).toFixed(2)} stars`);
+  const v=votes[key(d)];
+  if(v)upd(v>0?5:1,S.sig/S.w,'Your vote',v>0?'You love it':'Not for you');
+  return {d,x,sd:Math.sqrt(P),steps};
+}
+function ranked(){
+  const q=S.q.trim().toLowerCase();
+  return data.filter(d=>d.c===S.cat&&(S.price==null||d.p==null||d.p<=S.price)&&(!q||(d.n+' '+d.b).toLowerCase().includes(q)))
+    .map(d=>{const f=kf(d);f.score=S.mode==='safe'?f.x-1.64*f.sd:f.x;return f}).sort((a,b)=>b.score-a.score);
+}
+
+// ---------- UI ----------
+const pct=v=>Math.max(0,Math.min(100,(v-1)/4*100));
+const scale=(x,sd,raw)=>{const lo=x-1.96*sd,hi=x+1.96*sd;return `<div class="scale" aria-hidden="true"><div class="tr"></div><div class="ci" style="left:${pct(lo)}%;width:${pct(hi)-pct(lo)}%"></div>${raw!=null?`<div class="raw" style="left:${pct(raw)}%"></div>`:''}<div class="mu" style="left:${pct(x)}%"></div></div>`};
+const money=p=>p==null?'':'$'+(p%1?p.toFixed(2):p);
+function render(){
+  if(!data.length){$('list').innerHTML='<li class="hint">No products loaded.</li>';return}
+  const cats=Object.keys(catStats).sort();
+  if(!cats.includes(S.cat))S.cat=cats.includes('Foundation')?'Foundation':cats[0];
+  $('cats').innerHTML=cats.map(c=>`<button data-c="${esc(c)}" aria-pressed="${c===S.cat}">${esc(c)}<small>${catStats[c].n}</small></button>`).join('');
+  $('ct').textContent=S.cat;
+  $('mBest').setAttribute('aria-pressed',S.mode==='best');$('mSafe').setAttribute('aria-pressed',S.mode==='safe');
+  $('modeHint').textContent=S.mode==='best'?'Sorted by the filter\'s estimate of true quality.':'Sorted by a cautious lower bound: high quality and plenty of trustworthy evidence.';
+  const maxP=Math.ceil(Math.max(...data.filter(d=>d.c===S.cat).map(d=>d.p||0),10));
+  $('price').max=maxP;if(S.price==null||S.price>maxP)S.price=maxP;$('price').value=S.price;$('pv').textContent=S.price>=maxP?'any':'$'+S.price;
+  const R=ranked();
+  if(!R.some(f=>key(f.d)===S.sel))S.sel=R[0]?key(R[0].d):null;
+  $('list').innerHTML=R.length?R.slice(0,S.show).map((f,i)=>{
+    const d=f.d,k=key(d),v=votes[k]||0,flags=[];
+    if(d.k<50)flags.push('few reviews');
+    if(d.s/d.k>0.8)flags.push('mostly free-sample reviews');
+    if(d.r!=null&&d.r<0.7)flags.push(`only ${Math.round(d.r*100)}% recommend`);
+    return `<li class="p" data-k="${esc(k)}" aria-current="${k===S.sel}" tabindex="0">
+      <div class="rk">${i+1}</div>
+      <div><div class="nm">${esc(d.n)}</div><div class="br">${esc(d.b)}${d.p!=null?' · '+money(d.p):''}</div></div>
+      <div class="sc">${f.x.toFixed(2)}<small>± ${(1.96*f.sd).toFixed(2)}</small></div>
+      ${scale(f.x,f.sd,d.a)}
+      <div class="meta"><span>${d.k.toLocaleString()} reviews</span><span>listed ${d.a.toFixed(2)}★</span>${flags.map(t=>`<span class="flag">${t}</span>`).join('')}
+      <span class="vote"><button class="up" data-v="1" aria-pressed="${v>0}">Love it</button><button class="dn" data-v="-1" aria-pressed="${v<0}">Not for me</button></span></div>
+    </li>`}).join(''):'<li class="hint">No products match these filters.</li>';
+  $('more').hidden=R.length<=S.show;$('more').textContent=`Show more (${R.length-S.show} left)`;
+  detail(R.find(f=>key(f.d)===S.sel));
+  $('lamv').textContent=S.lam.toFixed(2);$('sigv').textContent=S.sig.toFixed(1);$('biasv').textContent='± '+S.bias.toFixed(2)+'★';$('wv').textContent=S.w+' reviews';
+  $('srcNote').textContent=(fromFile?'Showing your loaded CSV':'Showing your makeup spreadsheet')+`: ${data.length.toLocaleString()} products. Circle = listed star rating, bar = filter estimate with 95% range.`;
+  store.set('settings',{lam:S.lam,sig:S.sig,bias:S.bias,w:S.w,mode:S.mode,cat:S.cat});
+}
+function detail(f){
+  if(!f){$('dt').textContent='Product';$('dsub').textContent='';$('steps').innerHTML='';return}
+  const d=f.d;$('dt').textContent=d.n;
+  $('dsub').innerHTML=`${esc(d.b)}${d.p!=null?' · '+money(d.p):''}${d.u?` · <a href="https://www.ulta.com/p/${encodeURI(d.u)}" target="_blank" rel="noopener">View product page</a>`:''}`;
+  $('steps').innerHTML=f.steps.map(s=>`<div class="st"><b>${esc(s.t)}<span>${s.x.toFixed(2)} ± ${(1.96*Math.sqrt(s.P)).toFixed(2)}</span></b>${scale(s.x,Math.sqrt(s.P),s.z)}<p>${esc(s.why)}${s.K!=null?` · gain ${s.K.toFixed(2)}`:''}</p></div>`).join('');
+}
+
+// ---------- data loading ----------
+function use(rows,file){data=rows;fromFile=file;prepare();S.sel=null;S.show=40;S.price=null;render()}
+function parseCSV(txt){
+  const out=[];let row=[],cur='',q=false;
+  for(let i=0;i<txt.length;i++){const ch=txt[i];
+    if(q){if(ch==='"'){if(txt[i+1]==='"'){cur+='"';i++}else q=false}else cur+=ch}
+    else if(ch==='"')q=true;else if(ch===','){row.push(cur);cur=''}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&txt[i+1]==='\n')i++;row.push(cur);out.push(row);row=[];cur=''}else cur+=ch}
+  if(cur||row.length){row.push(cur);out.push(row)}
+  return out;
+}
+function fromRows(t){
+  const h=t[0].map(s=>s.trim().toLowerCase()),ix=k=>h.indexOf(k);
+  for(const k of ['product_name','category','average_rating','review_count'])if(ix(k)<0)throw new Error(`Missing column "${k}"`);
+  const num=s=>{const v=parseFloat(String(s??'').replace(/[$,]/g,''));return isFinite(v)?v:null};
+  const junk=new Set(['NA','Ask A Question','Find your shade','']);
+  const map=new Map();let bad=0;
+  for(const r of t.slice(1)){
+    if(r.length<h.length-2){bad++;continue}
+    const n=(r[ix('product_name')]||'').trim(),c=(r[ix('category')]||'').trim(),a=num(r[ix('average_rating')]),k=num(r[ix('review_count')]);
+    if(!n||!c||a==null||a<1||a>5||!k){bad++;continue}
+    let b=ix('brand')>=0?(r[ix('brand')]||'').trim():'';
+    if(junk.has(b)&&ix('description')>=0){const m=(r[ix('description')]||'').match(new RegExp('product image (.*?) '+n.slice(0,25).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));b=m?m[1].trim():''}
+    if(junk.has(b))b='';
+    const link=ix('product_link')>=0?(r[ix('product_link')]||''):'',u=(link.match(/\/p\/([^?#]+)/)||[])[1]||'';
+    const rr=ix('recommended_ratio')>=0?num(r[ix('recommended_ratio')]):null;
+    const d={n,b,c,p:ix('price')>=0?num(r[ix('price')]):null,a,k:Math.round(k),s:ix('syndicated_review_count')>=0?Math.min(Math.round(num(r[ix('syndicated_review_count')])||0),k):0,r:rr!=null&&rr>=0&&rr<=1?rr:null,u};
+    const kk=key(d);if(!map.has(kk)||map.get(kk).k<d.k)map.set(kk,d);
+  }
+  if(!map.size)throw new Error('No valid rows found');
+  return {rows:[...map.values()],bad};
+}
+
+
+// ---------- about page ----------
+function about(){
+  if(!data.length)return;
+  const pool=data.filter(d=>d.c===S.cat);
+  let d=S.sel&&data.find(x=>key(x)===S.sel)||pool[0];
+  const f=kf(d);
+  $('exName').textContent=d.n;$('exSub').textContent=`${d.b} · ${d.c} · listed ${d.a.toFixed(2)} stars from ${d.k.toLocaleString()} reviews`;
+  $('exSteps').innerHTML=f.steps.map(s=>`<div class="st"><b>${esc(s.t)}<span>${s.x.toFixed(2)} ± ${(1.96*Math.sqrt(s.P)).toFixed(2)}</span></b>${scale(s.x,Math.sqrt(s.P),s.z)}<p>${esc(s.why)}${s.K!=null?` · gain ${s.K.toFixed(2)}`:''}</p></div>`).join('');
+  const all=pool.map(kf);
+  const few=all.filter(x=>x.d.k<60).sort((p,q)=>q.d.a-p.d.a)[0];
+  const safe=all.slice().sort((p,q)=>(q.x-1.64*q.sd)-(p.x-1.64*p.sd))[0];
+  const card=(x,t)=>`<div class="panel"><h3>${t}</h3><div class="nm">${esc(x.d.n)}</div><div class="br">${esc(x.d.b)} · listed ${x.d.a.toFixed(2)}★ from ${x.d.k.toLocaleString()} reviews</div>${scale(x.x,x.sd,x.d.a)}<p class="hint">Estimate ${x.x.toFixed(2)}, Safe pick score ${(x.x-1.64*x.sd).toFixed(2)}</p></div>`;
+  $('vs').innerHTML=few&&safe&&few!==safe?card(few,'High rating, few reviews')+card(safe,'Safe pick #1 in '+esc(S.cat)):'';
+  $('dataLine').textContent=`${fromFile?'The products come from your loaded CSV':'The products come from your makeup spreadsheet'}: ${data.length.toLocaleString()} products in ${Object.keys(catStats).length} categories, with prices, average ratings, review counts, syndicated review counts and recommend rates.`;
+}
+function route(){
+  const ab=location.hash==='#about';
+  $('vRank').hidden=ab;$('vAbout').hidden=!ab;$('cats').hidden=ab;
+  $('navR').toggleAttribute('aria-current',!ab);$('navA').toggleAttribute('aria-current',ab);
+  if(ab){$('navA').setAttribute('aria-current','page')}else{$('navR').setAttribute('aria-current','page')}
+  $('h1').textContent=ab?'About these rankings':'Makeup rankings, filtered';
+  if(ab)about();
+}
+addEventListener('hashchange',()=>{route();scrollTo(0,0)});
+
+// ---------- events ----------
+$('cats').addEventListener('click',e=>{const b=e.target.closest('button');if(b){S.cat=b.dataset.c;S.sel=null;S.show=40;S.price=null;render()}});
+$('mBest').onclick=()=>{S.mode='best';render()};$('mSafe').onclick=()=>{S.mode='safe';render()};
+$('list').addEventListener('click',e=>{
+  const li=e.target.closest('li.p');if(!li)return;const k=li.dataset.k,b=e.target.closest('button[data-v]');
+  if(b){const v=+b.dataset.v;if(votes[k]===v)delete votes[k];else votes[k]=v;store.set('votes',votes)}
+  S.sel=k;render();
+});
+$('list').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('li.p')){S.sel=e.target.dataset.k;render()}});
+$('q').addEventListener('input',e=>{S.q=e.target.value;S.show=40;render()});
+$('price').addEventListener('input',e=>{S.price=+e.target.value;render()});
+$('more').onclick=()=>{S.show+=40;render()};
+for(const id of ['lam','sig','bias','w'])$(id).addEventListener('input',e=>{S[id]=+e.target.value;render()});
+const syncSliders=()=>{for(const id of ['lam','sig','bias','w'])$(id).value=S[id]};
+$('reset').onclick=()=>{Object.assign(S,DEF);syncSliders();render()};
+$('clearV').onclick=()=>{votes={};store.set('votes',votes);render()};
+$('file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
+  if(/\.(ods|xlsx?)$/i.test(f.name)){$('msg').textContent='Please export the sheet as CSV first (File, Download or Save as, CSV).';return}
+  f.text().then(t=>{try{const {rows,bad}=fromRows(parseCSV(t));use(rows,true);$('msg').textContent=`Loaded ${rows.length} products${bad?`, skipped ${bad} incomplete rows`:''}.`}catch(err){$('msg').textContent='Could not load: '+err.message}})});
+$('orig').onclick=()=>{use(builtin,false);$('msg').textContent='Built-in data restored.'};
+
+// ---------- start ----------
+const saved=store.get('settings',{});
+for(const k of ['lam','sig','bias','w'])if(typeof saved[k]==='number')S[k]=saved[k];
+S.mode=saved.mode||'best';S.cat=saved.cat||null;syncSliders();
+route();
+fetch('data.json').then(r=>r.json()).then(j=>{builtin=j;use(j,false);route()}).catch(()=>{$('cats').textContent='Could not load the product data.'});
+}
+</script>
+</body>
+</html>
