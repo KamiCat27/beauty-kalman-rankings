@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Beauty Kalman rankings</title>
-<meta name="claude:search" content="An app with a rankings page and an About page that ranks makeup products within each category, such as foundation, blush and primer, using a Kalman filter that fuses star ratings, review counts, recommend rates and your own votes. Pick a category, filter by price or search, see products ordered by estimated quality with uncertainty bars, and open a product to see each filter step. Similar to a review aggregator or product leaderboard.">
+<meta name="claude:search" content="An app with a rankings page, a wishlist and an About page that ranks makeup products within each category, such as foundation, blush and primer, using a Kalman filter that fuses star ratings, review counts, recommend rates and your own votes. Pick a category, filter by price or search, see products ordered by estimated quality with uncertainty bars, and open a product to see each filter step. Similar to a review aggregator or product leaderboard.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -51,6 +51,14 @@ li.p[aria-current=true]{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc) 
 .vote{margin-left:auto;display:flex;gap:6px}
 .vote button{min-width:44px;min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:600 14px Inter;cursor:pointer;padding:0 10px}
 .vote button[aria-pressed=true].up{background:#1f8a5b;border-color:#1f8a5b;color:#fff}
+.vote button.wl[aria-pressed=true]{background:var(--band);border-color:var(--band);color:var(--bandink)}
+.wish .wrap{max-width:900px}
+.wtop{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:16px}
+.wtop .big{font:700 22px Inter}
+.wcat{font:700 20px "Playfair Display",serif;margin:22px 0 8px}
+li.w{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center}
+li.w .meta{grid-column:1/-1}
+.empty{background:var(--card);border:1px dashed var(--line);border-radius:14px;padding:28px;text-align:center}
 .vote button[aria-pressed=true].dn{background:var(--acc);border-color:var(--acc);color:#fff}
 .flag{font-size:13px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--fill);color:var(--ink)}
 .more{margin-top:14px}
@@ -101,7 +109,7 @@ input[type=file]{font-size:16px;margin-top:8px;max-width:100%}
 </head>
 <body>
 <header class="band"><div class="wrap">
-<nav class="nav" aria-label="Pages"><a href="#" id="navR">Rankings</a><a href="#about" id="navA">About</a></nav>
+<nav class="nav" aria-label="Pages"><a href="#" id="navR">Rankings</a><a href="#wishlist" id="navW">Wishlist<span id="wlc"></span></a><a href="#about" id="navA">About</a></nav>
 <h1 id="h1">Makeup rankings, filtered</h1>
 <p>A Kalman filter estimates each product's true quality from its star rating, how many reviews back it up, how many came from free-sample programs, its recommend rate, and your own votes.</p>
 <div class="cats" id="cats" role="toolbar" aria-label="Categories"><span>Loading products…</span></div>
@@ -147,6 +155,12 @@ input[type=file]{font-size:16px;margin-top:8px;max-width:100%}
 </div></main>
 
 </div>
+
+<div id="vWish" class="wish band" hidden><div class="wrap">
+<div class="wtop"><span class="big" id="wsum"></span><span><button class="btn alt" id="wcopy">Copy list</button><button class="btn alt" id="wclear">Clear wishlist</button></span></div>
+<div id="wmsg" class="hint" role="status"></div>
+<div id="wbody"></div>
+</div></div>
 
 <div id="vAbout" class="about band" hidden><div class="wrap">
 <p class="lede">This app ranks makeup products within each category by how good they probably are, not just by their listed star rating. It weighs how much evidence is behind each rating, so a product with a handful of glowing reviews doesn't automatically beat one that thousands of people love.</p>
@@ -199,7 +213,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const store={get(k,d){try{const v=localStorage.getItem('bkr2.'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('bkr2.'+k,JSON.stringify(v))}catch(e){}}};
 const DEF={lam:0.4,sig:1.4,bias:0.12,w:50};
 const S={...DEF,mode:'best',cat:null,sel:null,q:'',price:null,show:40};
-let votes=store.get('votes',{}),data=[],builtin=[],fromFile=false,cal={a:3.5,b:1,res:0.08},catStats={};
+let wish=store.get('wish',{}),votes=store.get('votes',{}),data=[],builtin=[],fromFile=false,cal={a:3.5,b:1,res:0.08},catStats={};
 
 // ---------- model ----------
 function prepare(){
@@ -259,7 +273,7 @@ function render(){
       <div class="sc">${f.x.toFixed(2)}<small>± ${(1.96*f.sd).toFixed(2)}</small></div>
       ${scale(f.x,f.sd,d.a)}
       <div class="meta"><span>${d.k.toLocaleString()} reviews</span><span>listed ${d.a.toFixed(2)}★</span>${flags.map(t=>`<span class="flag">${t}</span>`).join('')}
-      <span class="vote"><button class="up" data-v="1" aria-pressed="${v>0}">Love it</button><button class="dn" data-v="-1" aria-pressed="${v<0}">Not for me</button></span></div>
+      <span class="vote"><button class="wl" data-wl="1" aria-pressed="${!!wish[k]}">${wish[k]?'♥ Saved':'♡ Save'}</button><button class="up" data-v="1" aria-pressed="${v>0}">Love it</button><button class="dn" data-v="-1" aria-pressed="${v<0}">Not for me</button></span></div>
     </li>`}).join(''):'<li class="hint">No products match these filters.</li>';
   $('more').hidden=R.length<=S.show;$('more').textContent=`Show more (${R.length-S.show} left)`;
   detail(R.find(f=>key(f.d)===S.sel));
@@ -322,13 +336,35 @@ function about(){
   $('vs').innerHTML=few&&safe&&few!==safe?card(few,'High rating, few reviews')+card(safe,'Safe pick #1 in '+esc(S.cat)):'';
   $('dataLine').textContent=`${fromFile?'The products come from your loaded CSV':'The products come from your makeup spreadsheet'}: ${data.length.toLocaleString()} products in ${Object.keys(catStats).length} categories, with prices, average ratings, review counts, syndicated review counts and recommend rates.`;
 }
+// ---------- wishlist ----------
+function toggleWish(k){
+  if(wish[k])delete wish[k];
+  else{const d=data.find(x=>key(x)===k);if(d)wish[k]={n:d.n,b:d.b,c:d.c,p:d.p,u:d.u,t:Date.now()}}
+  store.set('wish',wish);
+}
+function wishRows(){return Object.entries(wish).map(([k,w])=>{const d=data.find(x=>key(x)===k);return {k,w,d,f:d?kf(d):null}})}
+function wishlist(){
+  const R=wishRows(),n=R.length;
+  const total=R.reduce((s,r)=>s+((r.d?r.d.p:r.w.p)||0),0);
+  $('wsum').textContent=n?`${n} saved ${n===1?'product':'products'} · ${money(Math.round(total*100)/100)} total`:'';
+  $('wcopy').hidden=$('wclear').hidden=!n;
+  if(!n){$('wbody').innerHTML='<div class="empty"><h3>Nothing saved yet</h3><p class="hint">Tap ♡ Save on any product in the rankings to keep it here.</p><a class="btn" href="#" style="display:inline-flex;align-items:center;text-decoration:none">Browse rankings</a></div>';return}
+  const cats=[...new Set(R.map(r=>r.w.c))].sort();
+  $('wbody').innerHTML=cats.map(c=>{
+    const rows=R.filter(r=>r.w.c===c).sort((a,b)=>(b.f?b.f.x:0)-(a.f?a.f.x:0));
+    return `<div class="wcat">${esc(c)}</div><ol>${rows.map(r=>{const w=r.d||r.w,f=r.f;
+      return `<li class="w" data-k="${esc(r.k)}"><div><div class="nm">${esc(w.n)}</div><div class="br">${esc(w.b)}${w.p!=null?' · '+money(w.p):''}${w.u?` · <a href="https://www.ulta.com/p/${encodeURI(w.u)}" target="_blank" rel="noopener">Product page</a>`:''}</div></div>
+      <div class="sc">${f?f.x.toFixed(2):'–'}<small>${f?'± '+(1.96*f.sd).toFixed(2):'not in current data'}</small></div>
+      ${f?scale(f.x,f.sd,w.a):''}
+      <div class="meta">${f?`<span>${w.k.toLocaleString()} reviews</span><span>listed ${w.a.toFixed(2)}★</span>`:''}<span class="vote"><button class="btn alt" data-open="1" style="margin:0">See in rankings</button><button data-rm="1">Remove</button></span></div></li>`}).join('')}</ol>`}).join('');
+}
 function route(){
-  const ab=location.hash==='#about';
-  $('vRank').hidden=ab;$('vAbout').hidden=!ab;$('cats').hidden=ab;
-  $('navR').toggleAttribute('aria-current',!ab);$('navA').toggleAttribute('aria-current',ab);
-  if(ab){$('navA').setAttribute('aria-current','page')}else{$('navR').setAttribute('aria-current','page')}
-  $('h1').textContent=ab?'About these rankings':'Makeup rankings, filtered';
-  if(ab)about();
+  const h=location.hash,v=h==='#about'?'a':h==='#wishlist'?'w':'r';
+  $('vRank').hidden=v!=='r';$('vAbout').hidden=v!=='a';$('vWish').hidden=v!=='w';$('cats').hidden=v!=='r';
+  for(const [id,x] of [['navR','r'],['navW','w'],['navA','a']]){if(v===x)$(id).setAttribute('aria-current','page');else $(id).removeAttribute('aria-current')}
+  $('h1').textContent=v==='a'?'About these rankings':v==='w'?'Your wishlist':'Makeup rankings, filtered';
+  const n=Object.keys(wish).length;$('wlc').textContent=n?` (${n})`:'';
+  if(v==='a')about();if(v==='w')wishlist();
 }
 addEventListener('hashchange',()=>{route();scrollTo(0,0)});
 
@@ -338,9 +374,18 @@ $('mBest').onclick=()=>{S.mode='best';render()};$('mSafe').onclick=()=>{S.mode='
 $('list').addEventListener('click',e=>{
   const li=e.target.closest('li.p');if(!li)return;const k=li.dataset.k,b=e.target.closest('button[data-v]');
   if(b){const v=+b.dataset.v;if(votes[k]===v)delete votes[k];else votes[k]=v;store.set('votes',votes)}
-  S.sel=k;render();
+  if(e.target.closest('button[data-wl]'))toggleWish(k);
+  S.sel=k;render();route();
 });
 $('list').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('li.p')){S.sel=e.target.dataset.k;render()}});
+$('wbody').addEventListener('click',e=>{
+  const li=e.target.closest('li.w');if(!li)return;const k=li.dataset.k;
+  if(e.target.closest('button[data-rm]')){delete wish[k];store.set('wish',wish);route();render()}
+  else if(e.target.closest('button[data-open]')){const w=wish[k];if(w&&data.some(x=>key(x)===k)){S.cat=w.c;S.sel=k;S.q='';$('q').value='';S.price=null;S.show=400;render();location.hash=''}}
+});
+$('wclear').onclick=()=>{if($('wclear').dataset.sure){wish={};store.set('wish',wish);delete $('wclear').dataset.sure;$('wclear').textContent='Clear wishlist';route();render()}else{$('wclear').dataset.sure=1;$('wclear').textContent='Tap again to clear'}};
+$('wcopy').onclick=()=>{const t=wishRows().map(r=>{const w=r.d||r.w;return `${w.n} (${w.b}, ${w.c})${w.p!=null?' '+money(w.p):''}${w.u?' https://www.ulta.com/p/'+w.u:''}`}).join('\n');
+  navigator.clipboard.writeText(t).then(()=>{$('wmsg').textContent='Copied to clipboard.'},()=>{$('wmsg').textContent='Copy was blocked by the browser.'})};
 $('q').addEventListener('input',e=>{S.q=e.target.value;S.show=40;render()});
 $('price').addEventListener('input',e=>{S.price=+e.target.value;render()});
 $('more').onclick=()=>{S.show+=40;render()};
